@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hossam SP — Licence admin</title>
+<style>
+  :root { --red:#d0021b; --ink:#1f2328; --muted:#5f6b7a; --line:#e3e5e8; --green:#2f855a; --amber:#b7791f; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: var(--ink); margin: 0; background: #f7f8fa; }
+  header { background: var(--red); color: #fff; padding: 16px 24px; font-size: 20px; font-weight: 700; }
+  .wrap { max-width: 980px; margin: 22px auto; padding: 0 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  label { font-size: 13px; color: var(--muted); display: block; margin: 8px 0 3px; }
+  input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; width: 100%; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+  .row > div { flex: 1; min-width: 160px; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; font-size: 14px; cursor: pointer; color: #fff; }
+  .b-green { background: var(--green); } .b-red { background: #c53030; } .b-blue { background: #2563eb; } .b-grey { background: #64748b; }
+  button:disabled { opacity: .5; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .pill { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .s-approved { background: #e7f6ec; color: var(--green); }
+  .s-pending  { background: #fef5e7; color: var(--amber); }
+  .s-rejected { background: #fdecee; color: #c53030; }
+  .s-expired  { background: #eef1f4; color: #64748b; }
+  .days { width: 70px; }
+  .msg { font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .picker { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 4px; }
+  .picker .all { font-weight: 600; color: var(--ink); margin: 0 0 6px; }
+  .gwrap { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .picker label { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0; color: var(--ink); cursor: pointer; }
+  .picker input[type=checkbox] { width: auto; }
+  .toolstag { font-size: 12px; color: var(--muted); }
+  .edit { background: none; color: #2563eb; padding: 2px 4px; text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>Hossam SP — Licence admin</header>
+<div class="wrap">
+
+  <div class="card" id="setupCard">
+    <h2>Connection</h2>
+    <p class="muted">Enter your server URL and admin secret once. They are saved in this browser only (not sent anywhere except your server).</p>
+    <div class="row">
+      <div>
+        <label>Server URL</label>
+        <input id="server" placeholder="https://xxxx.supabase.co/functions/v1">
+      </div>
+      <div>
+        <label>Admin secret</label>
+        <input id="secret" type="password" placeholder="your ADMIN_SECRET">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label>Anon key (from Supabase → Settings → API)</label>
+        <input id="anon" type="password" placeholder="eyJ...">
+      </div>
+      <div style="flex:0">
+        <label>&nbsp;</label>
+        <button class="b-grey" onclick="save()">Save &amp; load</button>
+        <button class="b-blue" style="margin-left:6px" onclick="testServer()">Test server</button>
+      </div>
+    </div>
+    <div class="msg" id="setupMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Add / approve an email</h2>
+    <p class="muted">Approve someone directly (even if they did not sign up yet). Days: leave empty or 0 = no time limit. Pick the tool groups this user may use (also use this to change an existing user's tools).</p>
+    <div class="row">
+      <div><label>Email</label><input id="newEmail" placeholder="user@example.com"></div>
+      <div style="flex:0"><label>Days</label><input id="newDays" class="days" type="number" min="0" placeholder="0"></div>
+      <div style="flex:0"><label>&nbsp;</label><button class="b-green" onclick="approveNew()">Approve</button></div>
+    </div>
+    <label>Allowed tools</label>
+    <div class="picker" id="pick_new"></div>
+    <div class="msg" id="addMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Users <button class="b-grey" style="float:right;padding:4px 10px" onclick="load()">Refresh</button></h2>
+    <table>
+      <thead><tr><th>Email</th><th>Name</th><th>Status</th><th>Tools</th><th>Expires</th><th>Manage</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="6" class="muted">Not loaded yet.</td></tr></tbody>
+    </table>
+  </div>
+
+</div>
+<script>
+// Must match the tool-group names used in the app (the second argument of [AppTool(...)]).
+const GROUPS = ["Beams Design","Columns Design","Earth Pressure Calculations","Etabs Warning Solver","Safe Warning Solver","Revit Families","Torsion Modifier"];
+
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c])); }
+function fmtDate(x) { return x ? new Date(x).toLocaleDateString() : "—"; }
+
+// ---- tool-group picker (checkboxes + an "All tools" master) ----
+function renderPicker(hostId, current) {
+  const isAll = !current || String(current).trim().toLowerCase() === "all";
+  const cur = new Set(String(current || "").split(/[,;]/).map(s => s.trim()).filter(Boolean));
+  const p = hostId; // used as id prefix
+  $(hostId).innerHTML =
+    `<div class="all"><label><input type="checkbox" id="all_${p}" ${isAll ? "checked" : ""} onchange="syncAll('${p}')"> All tools</label></div>
+     <div class="gwrap" id="gwrap_${p}">` +
+      GROUPS.map(g => `<label><input type="checkbox" class="g_${p}" value="${esc(g)}" ${(!isAll && cur.has(g)) ? "checked" : ""} onchange="$('all_${p}').checked=false;"> ${esc(g)}</label>`).join("") +
+    `</div>`;
+  syncAll(p);
+}
+function syncAll(p) {
+  const all = $("all_" + p).checked;
+  const w = $("gwrap_" + p);
+  w.style.opacity = all ? ".45" : "1";
+  w.querySelectorAll("input").forEach(c => c.disabled = all);
+}
+function readPicker(p) {
+  if ($("all_" + p).checked) return "all";
+  const sel = [...document.querySelectorAll(".g_" + p)].filter(c => c.checked).map(c => c.value);
+  return sel.length ? sel.join(",") : "all"; // none picked => keep it safe = all
+}
+
+function save() {
+  localStorage.setItem("hsp_server", $("server").value.trim().replace(/\/$/, ""));
+  localStorage.setItem("hsp_secret", $("secret").value);
+  localStorage.setItem("hsp_anon", $("anon").value.trim());
+  $("setupMsg").textContent = "Saved. Loading…";
+  load();
+}
+function cfg() {
+  return { server: localStorage.getItem("hsp_server") || "", secret: localStorage.getItem("hsp_secret") || "", anon: localStorage.getItem("hsp_anon") || "" };
+}
+async function call(params) {
+  const { server, secret, anon } = cfg();
+  if (!server || !secret) throw new Error("Set the server URL and admin secret first.");
+  const q = new URLSearchParams({ ...params, secret, json: "1" });
+  const headers = {};
+  if (anon) { headers["apikey"] = anon; headers["Authorization"] = "Bearer " + anon; }
+  const res = await fetch(server + "/admin?" + q.toString(), { headers });
+  const data = await res.json().catch(() => ({ ok: false, error: "bad response" }));
+  if (!data.ok) throw new Error(data.error || "error");
+  return data;
+}
+
+async function testServer() {
+  try {
+    const { server, secret, anon } = cfg();
+    const q = new URLSearchParams({ secret, diag: "1", json: "1" });
+    const headers = {};
+    if (anon) { headers["apikey"] = anon; headers["Authorization"] = "Bearer " + anon; }
+    const res = await fetch(server + "/admin?" + q.toString(), { headers });
+    const d = await res.json();
+    $("setupMsg").textContent = "Server test: " + JSON.stringify(d);
+  } catch (e) { $("setupMsg").textContent = "Test failed: " + e.message; }
+}
+
+async function load() {
+  try {
+    const data = await call({ list: "1" });
+    const tb = $("rows");
+    if (!data.users.length) { tb.innerHTML = '<tr><td colspan="6" class="muted">No users yet.</td></tr>'; }
+    else {
+      tb.innerHTML = data.users.map(u => {
+        const exp = u.status === "approved" ? (u.expires_at ? fmtDate(u.expires_at) : "no limit") : "—";
+        const tools = (!u.tools || u.tools === "all") ? "All tools" : esc(u.tools);
+        const e = esc(u.email);
+        return `<tr>
+          <td>${e}</td>
+          <td>${esc(u.name) || '<span class="muted">—</span>'}</td>
+          <td><span class="pill s-${esc(u.status)}">${esc(u.status)}</span></td>
+          <td><span class="toolstag">${tools}</span> <button class="edit" onclick="editTools('${e}','${esc(u.tools || "all")}')">change</button></td>
+          <td>${exp}</td>
+          <td><div class="acts">
+            <input class="days" type="number" min="0" placeholder="days" id="d_${e}">
+            <button class="b-green" onclick="act('${e}','approve','${esc(u.tools || "all")}')">Approve / Renew</button>
+            <button class="b-red" onclick="act('${e}','revoke','')">Revoke</button>
+          </div></td></tr>`;
+      }).join("");
+    }
+    $("setupMsg").textContent = "Connected.";
+  } catch (e) { $("setupMsg").textContent = "⚠ " + e.message; }
+}
+
+// "change" on a row: load that user into the Add card so you can pick new tools and Approve.
+function editTools(email, tools) {
+  $("newEmail").value = email;
+  renderPicker("pick_new", tools);
+  $("addMsg").textContent = "Pick the tools for " + email + " then press Approve.";
+  $("newEmail").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// Row Approve/Renew keeps the user's current tools (pass them through); Revoke needs none.
+async function act(email, action, currentTools) {
+  try {
+    const d = $("d_" + email);
+    const params = { email, action };
+    if (action === "approve") { params.days = (d && d.value) ? d.value : "0"; params.tools = currentTools || "all"; }
+    const r = await call(params);
+    $("setupMsg").textContent = r.message || "Done.";
+    load();
+  } catch (e) { $("setupMsg").textContent = "⚠ " + e.message; }
+}
+
+async function approveNew() {
+  try {
+    const email = $("newEmail").value.trim().toLowerCase();
+    if (!email) { $("addMsg").textContent = "Enter an email."; return; }
+    const r = await call({ email, action: "approve", days: $("newDays").value || "0", tools: readPicker("pick_new") });
+    $("addMsg").textContent = r.message || "Done.";
+    $("newEmail").value = "";
+    renderPicker("pick_new", "all");
+    load();
+  } catch (e) { $("addMsg").textContent = "⚠ " + e.message; }
+}
+
+// init
+renderPicker("pick_new", "all");
+$("server").value = cfg().server;
+$("secret").value = cfg().secret;
+$("anon").value = cfg().anon;
+if (cfg().server && cfg().secret) load();
+</script>
+</body>
+</html>
